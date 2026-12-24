@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">Bocus Gate</string>
+    <string name="app_name">Quest</string>
+    <string name="web_guard_description">Blocks your selected distracting websites inside browsers until your daily Quest study goal is complete.</string>
 </resources>

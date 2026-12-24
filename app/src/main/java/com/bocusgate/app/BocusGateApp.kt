@@ -17,19 +17,19 @@ class BocusGateApp : Application() {
 
         val monitorChannel = NotificationChannel(
             CHANNEL_MONITOR,
-            "Study Gate Monitor",
+            "Quest Study Monitor",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Shows your live daily study progress while Bocus Gate is active."
+            description = "Shows your live daily Quest progress while strict lock is active."
             setShowBadge(false)
         }
 
         val alertChannel = NotificationChannel(
             CHANNEL_ALERTS,
-            "Goal & Protection Alerts",
+            "Quest Alerts",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Notifies you when your daily study goal is completed or monitoring needs attention."
+            description = "Celebrates when your daily Quest is complete and alerts if monitoring needs attention."
         }
 
         manager.createNotificationChannel(monitorChannel)

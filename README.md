@@ -1,25 +1,16 @@
-# Bocus Gate
+# Quest
 
-Strict Android productivity app that locks distracting social media apps until you complete your daily study goal using your selected study apps (PDF readers, note apps, etc.).
+Playful, Duolingo-inspired strict Android productivity app that locks distracting apps and websites until you complete your daily study Quest!
 
-## Built For
-- **OnePlus Nord CE5 (Android 16 / OxygenOS 16)** — compatible with Android 8.0+ (API 26–36)
-- **Strict Rules:** No skip, no bypass, and no turning off lock or lowering goal until today's study target is complete.
+## What's Included
+- **Fun Duolingo/Gaming UI:** Bright tactile 3D push buttons, chunky cards, crowned Quest mascot, XP & Levels, and Daily Streaks.
+- **3 Floating Tabs:**
+  1. **Quest:** Daily study progress, quick-launch study apps, and 2 big buttons to manage **Study Apps** and **Block List (Apps & Websites)**.
+  2. **Progress:** Monthly study **Heatmap** calendar, streak stats, XP totals, and per-app breakdown.
+  3. **Settings:** Daily study goal (`30m`–`12h`), Strict Lock toggle, Permissions setup (including **Web Guard** Accessibility for browser website blocking), and OnePlus Nord CE5 tips.
+- **Strict Rules:** No skip/bypass overlay; once Strict Lock is active, you can only add blocked items or increase your goal until today's target is complete.
 
-## Build APK Online (No Laptop Install Needed)
-1. Upload this repository to GitHub (including `.github/workflows/build-apk.yml`).
-2. Open the **Actions** tab on GitHub.
-3. Click **Build Bocus Gate APK** (runs automatically on push, or click **Run workflow**).
-4. Once finished, download **BocusGate-debug-apk** from the Artifacts section, unzip it, and install `app-debug.apk` on your phone.
-
-## First-Time Phone Setup (OnePlus Nord CE5)
-1. Install `app-debug.apk` (allow "Install unknown apps" if prompted).
-2. Open **Bocus Gate** → **Settings** tab and grant:
-   - **Usage Access**
-   - **Display Over Other Apps**
-   - **Notifications**
-   - **Unrestricted Battery**
-3. Select one or more apps in **Study** tab (e.g., your PDF reader).
-4. Select one or more apps in **Blocked** tab (e.g., YouTube, Facebook, Instagram).
-5. Set your daily goal (e.g., `2h` or `4h`) and turn on **Strict Lock Mode**.
-6. On OnePlus / OxygenOS 16: lock **Bocus Gate** in Recents and enable **Allow background activity** + **Auto-launch** in App Info.
+## Build APK Online (GitHub Actions)
+1. Upload changes to GitHub.
+2. Open the **Actions** tab and wait for **Build Bocus Gate APK** to turn green.
+3. Download the artifact zip, extract `app-debug.apk`, and install over your existing app (keeps your permissions!).

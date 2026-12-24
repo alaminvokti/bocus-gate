@@ -4,9 +4,9 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.graphics.drawable.ClipDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -28,14 +28,15 @@ import com.bocusgate.app.data.UsageTracker
 
 class BlockOverlayManager(
     private val context: Context,
-    private val onLeavingBlockedApp: () -> Unit
+    private val onLeavingBlockedTarget: () -> Unit
 ) {
 
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     private var overlayView: View? = null
-    private var blockedTitleView: TextView? = null
+    private var headlineView: TextView? = null
+    private var subtitleView: TextView? = null
     private var remainingTextView: TextView? = null
     private var progressTextView: TextView? = null
     private var progressBarView: ProgressBar? = null
@@ -46,7 +47,8 @@ class BlockOverlayManager(
         get() = overlayView != null
 
     fun showOrUpdate(
-        blockedPackage: String,
+        targetLabel: String,
+        isWebsite: Boolean,
         studyMillis: Long,
         goalMillis: Long,
         studyPackages: Set<String>
@@ -57,9 +59,9 @@ class BlockOverlayManager(
         }
 
         if (overlayView == null) {
-            createAndAttachOverlay(blockedPackage, studyMillis, goalMillis, studyPackages)
+            createAndAttachOverlay(targetLabel, isWebsite, studyMillis, goalMillis, studyPackages)
         } else {
-            updateContent(blockedPackage, studyMillis, goalMillis, studyPackages)
+            updateContent(targetLabel, isWebsite, studyMillis, goalMillis, studyPackages)
         }
     }
 
@@ -68,10 +70,11 @@ class BlockOverlayManager(
         try {
             windowManager.removeView(view)
         } catch (_: Exception) {
-            // Already removed or window detached
+            // Already detached
         } finally {
             overlayView = null
-            blockedTitleView = null
+            headlineView = null
+            subtitleView = null
             remainingTextView = null
             progressTextView = null
             progressBarView = null
@@ -81,18 +84,19 @@ class BlockOverlayManager(
     }
 
     private fun createAndAttachOverlay(
-        blockedPackage: String,
+        targetLabel: String,
+        isWebsite: Boolean,
         studyMillis: Long,
         goalMillis: Long,
         studyPackages: Set<String>
     ) {
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#F50A0F1A"))
+            setBackgroundColor(Color.parseColor("#F5F7F7F7"))
             isFocusable = true
             isFocusableInTouchMode = true
             setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    onLeavingBlockedApp()
+                    onLeavingBlockedTarget()
                     hide()
                     AppInfoProvider.goHome(context)
                     true
@@ -110,52 +114,70 @@ class BlockOverlayManager(
         val outerColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(22), dp(56), dp(22), dp(44))
+            setPadding(dp(22), dp(58), dp(22), dp(46))
+        }
+
+        // Tactile Duolingo-style card with chunky bottom lip
+        val cardLip = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(26).toFloat()
+                setColor(Color.parseColor("#D8D8D8"))
+            }
+            setPadding(0, 0, 0, dp(6))
         }
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(28), dp(24), dp(24))
+            setPadding(dp(24), dp(26), dp(24), dp(24))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(Color.parseColor("#131B2E"))
-                setStroke(dp(1), Color.parseColor("#2A3550"))
+                cornerRadius = dp(26).toFloat()
+                setColor(Color.parseColor("#FFFFFF"))
+                setStroke(dp(2), Color.parseColor("#E5E5E5"))
             }
         }
 
-        // Lock badge
-        val badgeFrame = FrameLayout(context).apply {
+        // Playful chunky Ruby lock badge with lip
+        val badgeLip = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#26F43F5E"))
-                setStroke(dp(1), Color.parseColor("#59F43F5E"))
+                setColor(Color.parseColor("#D92525"))
+            }
+            setPadding(0, 0, 0, dp(4))
+        }
+        val badgeFace = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#FF4B4B"))
             }
         }
-        val shieldIcon = ImageView(context).apply {
+        val lockIcon = ImageView(context).apply {
             setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_stat_gate))
-            setColorFilter(Color.parseColor("#FB7185"))
+            setColorFilter(Color.WHITE)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        badgeFrame.addView(
-            shieldIcon,
-            FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
+        badgeFace.addView(lockIcon, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+        badgeLip.addView(
+            badgeFace,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        card.addView(badgeFrame, LinearLayout.LayoutParams(dp(72), dp(72)))
+        card.addView(badgeLip, LinearLayout.LayoutParams(dp(74), dp(78)))
 
-        // Strict lock pill
+        // Pill badge
         val pill = TextView(context).apply {
-            text = "STRICT LOCK ACTIVE"
-            setTextColor(Color.parseColor("#FDA4AF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            text = "QUEST LOCKED"
+            setTextColor(Color.parseColor("#EA2B2B"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             letterSpacing = 0.08f
-            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setPadding(dp(14), dp(5), dp(14), dp(5))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor("#22F43F5E"))
+                setColor(Color.parseColor("#FFDFE0"))
+                setStroke(dp(1), Color.parseColor("#FFB8BA"))
             }
         }
         card.addView(
@@ -163,17 +185,17 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(18) }
+            ).apply { topMargin = dp(16) }
         )
 
         // Headline
         val title = TextView(context).apply {
-            text = "Bocus Gate Locked"
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextColor(Color.parseColor("#3C3C3C"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
+        headlineView = title
         card.addView(
             title,
             LinearLayout.LayoutParams(
@@ -182,22 +204,21 @@ class BlockOverlayManager(
             ).apply { topMargin = dp(12) }
         )
 
-        // Blocked app subtitle
-        val blockedTv = TextView(context).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
+        val subtitle = TextView(context).apply {
+            setTextColor(Color.parseColor("#777777"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
         }
-        blockedTitleView = blockedTv
+        subtitleView = subtitle
         card.addView(
-            blockedTv,
+            subtitle,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(6) }
         )
 
-        // Remaining time box
+        // Remaining time game box
         val timeBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -205,14 +226,14 @@ class BlockOverlayManager(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#0D1524"))
-                setStroke(dp(1), Color.parseColor("#1E293B"))
+                setColor(Color.parseColor("#FFF8E6"))
+                setStroke(dp(2), Color.parseColor("#FFE082"))
             }
         }
 
         val remainingLabel = TextView(context).apply {
-            text = "STUDY TIME REMAINING"
-            setTextColor(Color.parseColor("#64748B"))
+            text = "FINISH YOUR DAILY QUEST"
+            setTextColor(Color.parseColor("#B77900"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             letterSpacing = 0.08f
@@ -220,8 +241,8 @@ class BlockOverlayManager(
         timeBox.addView(remainingLabel)
 
         val remainingTv = TextView(context).apply {
-            setTextColor(Color.parseColor("#F59E0B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+            setTextColor(Color.parseColor("#FF9600"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
@@ -239,13 +260,13 @@ class BlockOverlayManager(
             val track = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor("#1E293B"))
+                setColor(Color.parseColor("#E5E5E5"))
             }
             val fill = ClipDrawable(
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(999).toFloat()
-                    setColor(Color.parseColor("#10B981"))
+                    setColor(Color.parseColor("#58CC02"))
                 },
                 Gravity.START,
                 ClipDrawable.HORIZONTAL
@@ -258,14 +279,15 @@ class BlockOverlayManager(
         progressBarView = progressBar
         timeBox.addView(
             progressBar,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)).apply {
                 topMargin = dp(12)
             }
         )
 
         val progressTv = TextView(context).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#6E6E6E"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
         progressTextView = progressTv
@@ -282,10 +304,10 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) }
+            ).apply { topMargin = dp(18) }
         )
 
-        // Study apps action buttons
+        // Study buttons container
         val buttonsContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -295,42 +317,55 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) }
+            ).apply { topMargin = dp(18) }
         )
 
-        // Go Home button (no skip/bypass!)
-        val homeBtn = TextView(context).apply {
-            text = "Go Home"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+        // Go Home chunky outline button
+        val homeLip = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#1C2740"))
-                setStroke(dp(1), Color.parseColor("#334155"))
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor("#CFCFCF"))
             }
+            setPadding(0, 0, 0, dp(4))
             setOnClickListener {
-                onLeavingBlockedApp()
+                onLeavingBlockedTarget()
                 hide()
                 AppInfoProvider.goHome(context)
             }
         }
-        card.addView(
+        val homeBtn = TextView(context).apply {
+            text = "GO HOME"
+            setTextColor(Color.parseColor("#555555"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.06f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor("#F7F7F7"))
+                setStroke(dp(2), Color.parseColor("#E5E5E5"))
+            }
+        }
+        homeLip.addView(
             homeBtn,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        card.addView(
+            homeLip,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         )
 
-        // Strict reminder footer
         val footer = TextView(context).apply {
-            text = "No skip allowed. Complete your study goal to unlock."
-            setTextColor(Color.parseColor("#64748B"))
+            text = "Strict rule active • No skip allowed!"
+            setTextColor(Color.parseColor("#999999"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
         card.addView(
@@ -338,11 +373,18 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(16) }
+            ).apply { topMargin = dp(14) }
         )
 
-        outerColumn.addView(
+        cardLip.addView(
             card,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        outerColumn.addView(
+            cardLip,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -377,19 +419,19 @@ class BlockOverlayManager(
         try {
             windowManager.addView(root, params)
             overlayView = root
-            updateContent(blockedPackage, studyMillis, goalMillis, studyPackages)
+            updateContent(targetLabel, isWebsite, studyMillis, goalMillis, studyPackages)
         } catch (_: Exception) {
             overlayView = null
         }
     }
 
     private fun updateContent(
-        blockedPackage: String,
+        targetLabel: String,
+        isWebsite: Boolean,
         studyMillis: Long,
         goalMillis: Long,
         studyPackages: Set<String>
     ) {
-        val blockedName = AppInfoProvider.getAppLabel(context, blockedPackage)
         val remainingMillis = (goalMillis - studyMillis).coerceAtLeast(0L)
         val progress = if (goalMillis > 0L) {
             ((studyMillis.toDouble() / goalMillis.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
@@ -397,11 +439,16 @@ class BlockOverlayManager(
             0
         }
 
-        blockedTitleView?.text = "$blockedName is locked until you finish studying."
+        headlineView?.text = if (isWebsite) {
+            "$targetLabel is blocked!"
+        } else {
+            "$targetLabel is locked!"
+        }
+        subtitleView?.text = "Complete your daily study Quest to unlock it."
         remainingTextView?.text = "${UsageTracker.formatDuration(remainingMillis)} left"
         progressBarView?.progress = progress
         progressTextView?.text =
-            "${UsageTracker.formatDurationShort(studyMillis)} completed of ${UsageTracker.formatDurationShort(goalMillis)}"
+            "${UsageTracker.formatDurationShort(studyMillis)} / ${UsageTracker.formatDurationShort(goalMillis)} studied"
 
         if (renderedStudyPackages != studyPackages) {
             rebuildStudyButtons(studyPackages)
@@ -419,25 +466,31 @@ class BlockOverlayManager(
             .take(4)
 
         sortedApps.forEachIndexed { index, (pkg, label) ->
-            val btn = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(13), dp(16), dp(13))
+            val lipColor = if (index == 0) "#46A302" else "#1899D6"
+            val faceColor = if (index == 0) "#58CC02" else "#1CB0F6"
+
+            val btnLip = FrameLayout(context).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(14).toFloat()
-                    setColor(
-                        if (index == 0) Color.parseColor("#10B981")
-                        else Color.parseColor("#16322B")
-                    )
-                    if (index > 0) {
-                        setStroke(dp(1), Color.parseColor("#1F6F56"))
-                    }
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor(lipColor))
                 }
+                setPadding(0, 0, 0, dp(4))
                 setOnClickListener {
-                    onLeavingBlockedApp()
+                    onLeavingBlockedTarget()
                     hide()
                     AppInfoProvider.launchApp(context, pkg)
+                }
+            }
+
+            val btnFace = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor(faceColor))
                 }
             }
 
@@ -447,27 +500,30 @@ class BlockOverlayManager(
                     setImageDrawable(icon)
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 }
-                btn.addView(
+                btnFace.addView(
                     iv,
                     LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(10) }
                 )
             }
 
             val tv = TextView(context).apply {
-                text = "Open $label"
-                setTextColor(
-                    if (index == 0) Color.parseColor("#041F16")
-                    else Color.parseColor("#6EE7B7")
-                )
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                text = "OPEN ${label.uppercase()}"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                letterSpacing = 0.04f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-            btn.addView(tv)
+            btnFace.addView(tv)
+
+            btnLip.addView(
+                btnFace,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
 
             container.addView(
-                btn,
+                btnLip,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT

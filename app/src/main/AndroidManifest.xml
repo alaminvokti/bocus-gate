@@ -7,7 +7,7 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Show strict blocking overlay over distracting apps -->
+    <!-- Show strict blocking overlay over distracting apps and websites -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Keep monitor running reliably on Android 14-16 -->
@@ -15,13 +15,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Help OnePlus / OxygenOS keep Bocus Gate alive in the background -->
+    <!-- Help OnePlus / OxygenOS keep Quest alive in the background -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Restart monitoring after phone reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- List installed apps so user can pick multiple study & social apps -->
+    <!-- List installed apps so user can pick multiple study & blocked apps -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -52,7 +52,20 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitors foreground app usage to enforce strict daily study goals before unlocking selected social media apps." />
+                android:value="Monitors foreground app usage to enforce strict daily study goals before unlocking selected social media apps and websites." />
+        </service>
+
+        <service
+            android:name=".service.WebGuardService"
+            android:exported="false"
+            android:label="Quest Web Guard"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/web_guard_config" />
         </service>
 
         <receiver

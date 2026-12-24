@@ -3,6 +3,7 @@ package com.bocusgate.app.data
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,7 +12,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.text.TextUtils
 import androidx.core.content.ContextCompat
+import com.bocusgate.app.service.WebGuardService
 
 object PermissionHelper {
 
@@ -41,6 +44,24 @@ object PermissionHelper {
 
     fun hasOverlayPermission(context: Context): Boolean {
         return Settings.canDrawOverlays(context)
+    }
+
+    fun hasAccessibilityPermission(context: Context): Boolean {
+        val expectedComponent = ComponentName(context, WebGuardService::class.java)
+        val enabledServices = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabledServices)
+        while (splitter.hasNext()) {
+            val componentName = ComponentName.unflattenFromString(splitter.next())
+            if (componentName != null && componentName == expectedComponent) {
+                return true
+            }
+        }
+        return false
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -81,6 +102,13 @@ object PermissionHelper {
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}")
         ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startSafely(context, intent) { openAppDetailsSettings(context) }
+    }
+
+    fun openAccessibilitySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startSafely(context, intent) { openAppDetailsSettings(context) }

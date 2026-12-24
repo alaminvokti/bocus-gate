@@ -1,7 +1,8 @@
 <resources>
-    <style name="Theme.BocusGate" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0A0F1A</item>
-        <item name="android:statusBarColor">#0A0F1A</item>
-        <item name="android:navigationBarColor">#0A0F1A</item>
+    <style name="Theme.BocusGate" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F7F7</item>
+        <item name="android:statusBarColor">#F7F7F7</item>
+        <item name="android:navigationBarColor">#F7F7F7</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

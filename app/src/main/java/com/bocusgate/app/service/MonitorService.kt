@@ -20,9 +20,11 @@ import androidx.core.content.ContextCompat
 import com.bocusgate.app.BocusGateApp
 import com.bocusgate.app.MainActivity
 import com.bocusgate.app.R
+import com.bocusgate.app.data.AppInfoProvider
 import com.bocusgate.app.data.GatePreferences
 import com.bocusgate.app.data.PermissionHelper
 import com.bocusgate.app.data.UsageTracker
+import java.util.concurrent.TimeUnit
 
 class MonitorService : Service() {
 
@@ -34,6 +36,7 @@ class MonitorService : Service() {
     private var isScreenActive = true
     private var suppressOverlayUntilMs = 0L
     private var lastNotificationUpdateMs = 0L
+    private var lastHistoryWriteMs = 0L
     private var lastKnownUnlockedState: Boolean? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -149,11 +152,19 @@ class MonitorService : Service() {
         val unlocked = studyMillis >= goalMillis
 
         val now = System.currentTimeMillis()
+        val today = prefs.todayKey()
+
+        // Keep monthly heatmap history fresh even while user never opens Quest
+        if (now - lastHistoryWriteMs >= HISTORY_UPDATE_MS || lastKnownUnlockedState != unlocked) {
+            val mins = TimeUnit.MILLISECONDS.toMinutes(studyMillis).toInt()
+            prefs.recordDailyProgress(today, mins, prefs.goalMinutes)
+            lastHistoryWriteMs = now
+        }
+
         val statusChanged = lastKnownUnlockedState != null && lastKnownUnlockedState != unlocked
 
         if (unlocked) {
             overlayManager.hide()
-            val today = prefs.todayKey()
             if (prefs.lastCelebratedDate != today) {
                 prefs.lastCelebratedDate = today
                 sendGoalCompletedAlert()
@@ -166,8 +177,10 @@ class MonitorService : Service() {
                 foregroundPkg != packageName &&
                 now >= suppressOverlayUntilMs
             ) {
+                val label = AppInfoProvider.getAppLabel(this, foregroundPkg)
                 overlayManager.showOrUpdate(
-                    blockedPackage = foregroundPkg,
+                    targetLabel = label,
+                    isWebsite = false,
                     studyMillis = studyMillis,
                     goalMillis = goalMillis,
                     studyPackages = studyPackages
@@ -211,14 +224,14 @@ class MonitorService : Service() {
         )
 
         val title = if (unlocked) {
-            "Goal complete • Apps unlocked"
+            "Quest complete! Apps unlocked"
         } else {
             val remaining = (goalMillis - studyMillis).coerceAtLeast(0L)
-            "Locked • ${UsageTracker.formatDurationShort(remaining)} study left"
+            "Quest locked • ${UsageTracker.formatDurationShort(remaining)} left"
         }
 
         val text = if (unlocked) {
-            "Today: ${UsageTracker.formatDurationShort(studyMillis)} studied. Resets at midnight."
+            "Studied ${UsageTracker.formatDurationShort(studyMillis)} today (+${GatePreferences.XP_DAILY_BONUS} XP bonus!)"
         } else {
             "Progress: ${UsageTracker.formatDurationShort(studyMillis)} / ${UsageTracker.formatDurationShort(goalMillis)}"
         }
@@ -247,8 +260,8 @@ class MonitorService : Service() {
 
         val alert = NotificationCompat.Builder(this, BocusGateApp.CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_gate)
-            .setContentTitle("Daily Study Goal Reached!")
-            .setContentText("Your blocked apps are now unlocked for the rest of today.")
+            .setContentTitle("Daily Quest Complete!")
+            .setContentText("You earned +${GatePreferences.XP_DAILY_BONUS} bonus XP! All apps & sites are unlocked.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -262,6 +275,7 @@ class MonitorService : Service() {
         private const val ALERT_NOTIFICATION_ID = 1002
         private const val POLL_INTERVAL_MS = 800L
         private const val NOTIFICATION_UPDATE_MS = 5000L
+        private const val HISTORY_UPDATE_MS = 30_000L
         private const val OVERLAY_ACTION_COOLDOWN_MS = 1600L
 
         fun startIfReady(context: Context): Boolean {

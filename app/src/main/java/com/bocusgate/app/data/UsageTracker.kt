@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -80,13 +81,11 @@ object UsageTracker {
 
             when {
                 isScreenOffOrLocked -> {
-                    if (activePackage != null && activeStartMs > 0L) {
-                        val current = activePackage
-                        if (current != null && targetPackages.contains(current)) {
-                            val delta = ts - activeStartMs
-                            if (delta > 0L) {
-                                totals[current] = (totals[current] ?: 0L) + delta
-                            }
+                    val current = activePackage
+                    if (current != null && activeStartMs > 0L && targetPackages.contains(current)) {
+                        val delta = ts - activeStartMs
+                        if (delta > 0L) {
+                            totals[current] = (totals[current] ?: 0L) + delta
                         }
                     }
                     activePackage = null
@@ -144,6 +143,55 @@ object UsageTracker {
     ): Long {
         if (studyPackages.isEmpty()) return 0L
         return getTodayUsageByPackage(context, studyPackages).values.sum()
+    }
+
+    /**
+     * Reads up to the last 30 days of daily usage buckets from Android UsageStats
+     * to populate the monthly heatmap immediately on first setup.
+     */
+    fun getPastMonthMinutesByDay(
+        context: Context,
+        studyPackages: Set<String>,
+        daysBack: Int = 30
+    ): Map<String, Int> {
+        if (studyPackages.isEmpty() || !PermissionHelper.hasUsageAccess(context)) {
+            return emptyMap()
+        }
+
+        val usageStatsManager =
+            context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val result = HashMap<String, Int>()
+        val cal = Calendar.getInstance()
+        val today = GatePreferences.formatDateKey(cal.time)
+
+        for (i in 1..daysBack) {
+            cal.time = Date()
+            cal.add(Calendar.DAY_OF_YEAR, -i)
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val start = cal.timeInMillis
+            val end = start + 24L * 60L * 60L * 1000L - 1L
+            val dateKey = GatePreferences.formatDateKey(cal.time)
+            if (dateKey == today) continue
+
+            val stats = try {
+                usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
+            } catch (_: SecurityException) {
+                null
+            } ?: continue
+
+            val totalMs = stats
+                .filter { studyPackages.contains(it.packageName) && it.firstTimeStamp >= start - 3_600_000L }
+                .sumOf { it.totalTimeInForeground }
+
+            val minutes = TimeUnit.MILLISECONDS.toMinutes(totalMs).toInt()
+            if (minutes > 0) {
+                result[dateKey] = minutes
+            }
+        }
+        return result
     }
 
     /**

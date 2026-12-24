@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
 
@@ -41,8 +42,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#0A0F1A")),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#131B2E"))
+            statusBarStyle = SystemBarStyle.light(
+                Color.parseColor("#F7F7F7"),
+                Color.parseColor("#F7F7F7")
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                Color.parseColor("#F7F7F7"),
+                Color.parseColor("#F7F7F7")
+            )
         )
 
         prefs = GatePreferences(this)
@@ -61,11 +68,14 @@ class MainActivity : ComponentActivity() {
                     state = uiState,
                     onToggleStudyApp = ::handleToggleStudyApp,
                     onToggleBlockedApp = ::handleToggleBlockedApp,
+                    onAddBlockedWebsite = ::handleAddBlockedWebsite,
+                    onRemoveBlockedWebsite = ::handleRemoveBlockedWebsite,
                     onGoalMinutesChange = ::handleGoalMinutesChange,
                     onSetStrictLock = ::handleSetStrictLock,
                     onOpenStudyApp = { pkg -> AppInfoProvider.launchApp(this, pkg) },
                     onGrantUsageAccess = { PermissionHelper.openUsageAccessSettings(this) },
                     onGrantOverlay = { PermissionHelper.openOverlaySettings(this) },
+                    onGrantAccessibility = { PermissionHelper.openAccessibilitySettings(this) },
                     onGrantNotifications = ::handleNotificationPermission,
                     onGrantBattery = { PermissionHelper.openBatteryOptimizationSettings(this) }
                 )
@@ -76,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshState()
+        maybeBackfillHistory()
         ensureServiceState()
     }
 
@@ -98,13 +109,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun maybeBackfillHistory() {
+        if (prefs.hasBackfilledHistory) return
+        if (prefs.studyPackages.isEmpty() || !PermissionHelper.hasUsageAccess(this)) return
+
+        lifecycleScope.launch {
+            val backfilled = withContext(Dispatchers.IO) {
+                UsageTracker.getPastMonthMinutesByDay(this@MainActivity, prefs.studyPackages, daysBack = 30)
+            }
+            prefs.mergeBackfilledHistory(backfilled, prefs.goalMinutes)
+            refreshState()
+        }
+    }
+
     private fun refreshState() {
         val studyPkgs = prefs.studyPackages
         val blockedPkgs = prefs.blockedPackages
+        val blockedSites = prefs.blockedWebsites
         val goalMins = prefs.goalMinutes
         val strictActive = prefs.isStrictLockActive
         val hasUsage = PermissionHelper.hasUsageAccess(this)
         val hasOverlay = PermissionHelper.hasOverlayPermission(this)
+        val hasAccess = PermissionHelper.hasAccessibilityPermission(this)
         val hasNotif = PermissionHelper.hasNotificationPermission(this)
         val batteryOk = PermissionHelper.isIgnoringBatteryOptimizations(this)
 
@@ -115,15 +141,27 @@ class MainActivity : ComponentActivity() {
         }
         val totalStudy = breakdown.values.sum()
 
+        if (hasUsage && studyPkgs.isNotEmpty()) {
+            val minsToday = TimeUnit.MILLISECONDS.toMinutes(totalStudy).toInt()
+            prefs.recordDailyProgress(prefs.todayKey(), minsToday, goalMins)
+        }
+
+        val history = prefs.getDailyHistory()
+        val stats = prefs.computeQuestStats(history)
+
         uiState = uiState.copy(
             studyPackages = studyPkgs,
             blockedPackages = blockedPkgs,
+            blockedWebsites = blockedSites,
             goalMinutes = goalMins,
             studyMillisToday = totalStudy,
             studyUsageByPackage = breakdown,
+            dailyHistory = history,
+            questStats = stats,
             isStrictLockActive = strictActive,
             hasUsageAccess = hasUsage,
             hasOverlayPermission = hasOverlay,
+            hasAccessibilityPermission = hasAccess,
             hasNotificationPermission = hasNotif,
             isBatteryUnrestricted = batteryOk
         )
@@ -138,6 +176,10 @@ class MainActivity : ComponentActivity() {
             updated.remove(packageName)
         }
         prefs.studyPackages = updated
+        if (updated.isNotEmpty()) {
+            prefs.hasBackfilledHistory = false
+            maybeBackfillHistory()
+        }
         refreshState()
     }
 
@@ -150,14 +192,28 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        if (removing) {
-            current.remove(packageName)
-        } else {
-            current.add(packageName)
-        }
+        if (removing) current.remove(packageName) else current.add(packageName)
         prefs.blockedPackages = current
         refreshState()
         ensureServiceState()
+    }
+
+    private fun handleAddBlockedWebsite(rawInput: String): Boolean {
+        val domain = GatePreferences.normalizeDomain(rawInput) ?: return false
+        val updated = prefs.blockedWebsites.toMutableSet()
+        updated.add(domain)
+        prefs.blockedWebsites = updated
+        refreshState()
+        ensureServiceState()
+        return true
+    }
+
+    private fun handleRemoveBlockedWebsite(domain: String) {
+        if (prefs.isLockedForEditing(uiState.studyMillisToday)) return
+        val updated = prefs.blockedWebsites.toMutableSet()
+        updated.remove(domain)
+        prefs.blockedWebsites = updated
+        refreshState()
     }
 
     private fun handleGoalMinutesChange(minutes: Int) {

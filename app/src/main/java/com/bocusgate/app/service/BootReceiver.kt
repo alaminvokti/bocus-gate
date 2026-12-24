@@ -38,8 +38,8 @@ class BootReceiver : BroadcastReceiver() {
 
             val notification = NotificationCompat.Builder(context, BocusGateApp.CHANNEL_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_gate)
-                .setContentTitle("Tap to resume Bocus Gate")
-                .setContentText("Restart protection after reboot so your strict lock stays active.")
+                .setContentTitle("Tap to resume Quest")
+                .setContentText("Restart Quest after reboot so your daily study lock stays active.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
